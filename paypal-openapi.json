@@ -1,0 +1,797 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "PayPal REST API",
+    "description": "PayPal v2 REST API for creating and managing orders, payments, invoices, refunds, and disputes.",
+    "version": "2.0.0",
+    "contact": { "name": "PayPal Developer Support", "url": "https://developer.paypal.com/support/" }
+  },
+  "servers": [
+    { "url": "https://api.paypal.com/v2", "description": "PayPal Live API" },
+    { "url": "https://api.sandbox.paypal.com/v2", "description": "PayPal Sandbox API" }
+  ],
+  "security": [{ "OAuth2": ["openid"] }],
+  "paths": {
+    "/checkout/orders": {
+      "post": {
+        "operationId": "createOrder",
+        "summary": "Create an order",
+        "description": "Create a payment order for a buyer to approve. The order captures the intent (CAPTURE or AUTHORIZE) and payment details.",
+        "tags": ["Orders"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["intent", "purchase_units"],
+                "properties": {
+                  "intent": {
+                    "type": "string",
+                    "enum": ["CAPTURE", "AUTHORIZE"],
+                    "description": "CAPTURE immediately captures payment; AUTHORIZE places a hold"
+                  },
+                  "purchase_units": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": ["amount"],
+                      "properties": {
+                        "reference_id": { "type": "string", "maxLength": 256 },
+                        "description": { "type": "string", "maxLength": 127 },
+                        "amount": { "$ref": "#/components/schemas/Money" },
+                        "payee": {
+                          "type": "object",
+                          "properties": {
+                            "email_address": { "type": "string", "format": "email" },
+                            "merchant_id": { "type": "string" }
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["name", "unit_amount", "quantity"],
+                            "properties": {
+                              "name": { "type": "string", "maxLength": 127 },
+                              "unit_amount": { "$ref": "#/components/schemas/Money" },
+                              "quantity": { "type": "string" },
+                              "description": { "type": "string", "maxLength": 127 },
+                              "sku": { "type": "string", "maxLength": 127 },
+                              "category": { "type": "string", "enum": ["DIGITAL_GOODS", "PHYSICAL_GOODS", "DONATION"] }
+                            }
+                          }
+                        },
+                        "shipping": {
+                          "type": "object",
+                          "properties": {
+                            "type": { "type": "string", "enum": ["SHIPPING", "PICKUP_IN_PERSON"] },
+                            "address": { "$ref": "#/components/schemas/Address" }
+                          }
+                        },
+                        "custom_id": { "type": "string", "maxLength": 127 },
+                        "invoice_id": { "type": "string", "maxLength": 127 }
+                      }
+                    }
+                  },
+                  "payment_source": {
+                    "type": "object",
+                    "description": "Payment source details (used for direct card processing or vaulted instruments)",
+                    "properties": {
+                      "paypal": {
+                        "type": "object",
+                        "properties": {
+                          "experience_context": {
+                            "type": "object",
+                            "properties": {
+                              "payment_method_preference": { "type": "string", "enum": ["UNRESTRICTED", "IMMEDIATE_PAYMENT_REQUIRED"] },
+                              "return_url": { "type": "string", "format": "uri" },
+                              "cancel_url": { "type": "string", "format": "uri" }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Order created successfully",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/checkout/orders/{order_id}": {
+      "get": {
+        "operationId": "getOrder",
+        "summary": "Get order details",
+        "description": "Retrieve the current status and details of a PayPal order by its order ID.",
+        "tags": ["Orders"],
+        "parameters": [
+          { "name": "order_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order details",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/checkout/orders/{order_id}/capture": {
+      "post": {
+        "operationId": "captureOrder",
+        "summary": "Capture payment for an order",
+        "description": "Capture payment for an order that the buyer has approved. Use this after the buyer approves the order on the PayPal checkout page.",
+        "tags": ["Orders"],
+        "parameters": [
+          { "name": "order_id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "PayPal-Request-Id", "in": "header", "schema": { "type": "string" }, "description": "Idempotency key" }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "payment_source": { "type": "object", "additionalProperties": true }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Payment captured",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } }
+          },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" }
+        }
+      }
+    },
+    "/checkout/orders/{order_id}/authorize": {
+      "post": {
+        "operationId": "authorizeOrder",
+        "summary": "Authorize payment for an order",
+        "description": "Authorize payment for an approved order. Places a hold on the buyer's funds without capturing them. Capture within 29 days.",
+        "tags": ["Orders"],
+        "parameters": [
+          { "name": "order_id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "PayPal-Request-Id", "in": "header", "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "content": { "application/json": { "schema": { "type": "object" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Payment authorized",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Order" } } }
+          }
+        }
+      }
+    },
+    "/payments/captures/{capture_id}": {
+      "get": {
+        "operationId": "getCapturedPayment",
+        "summary": "Get a captured payment",
+        "description": "Retrieve details of a captured payment, including the amount, status, and any linked refunds.",
+        "tags": ["Payments"],
+        "parameters": [
+          { "name": "capture_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Captured payment details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "status": { "type": "string", "enum": ["COMPLETED", "DECLINED", "PARTIALLY_REFUNDED", "PENDING", "REFUNDED", "FAILED"] },
+                    "amount": { "$ref": "#/components/schemas/Money" },
+                    "final_capture": { "type": "boolean" },
+                    "seller_protection": {
+                      "type": "object",
+                      "properties": {
+                        "status": { "type": "string", "enum": ["ELIGIBLE", "PARTIALLY_ELIGIBLE", "NOT_ELIGIBLE"] },
+                        "dispute_categories": { "type": "array", "items": { "type": "string" } }
+                      }
+                    },
+                    "create_time": { "type": "string", "format": "date-time" },
+                    "update_time": { "type": "string", "format": "date-time" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/payments/captures/{capture_id}/refund": {
+      "post": {
+        "operationId": "refundCapturedPayment",
+        "summary": "Refund a captured payment",
+        "description": "Issue a full or partial refund for a previously captured payment. Partial refunds reduce the captured amount.",
+        "tags": ["Payments"],
+        "parameters": [
+          { "name": "capture_id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "PayPal-Request-Id", "in": "header", "schema": { "type": "string" }, "description": "Idempotency key to prevent duplicate refunds" }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount": { "$ref": "#/components/schemas/Money" },
+                  "note_to_payer": { "type": "string", "maxLength": 255 },
+                  "invoice_id": { "type": "string", "maxLength": 127 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Refund issued",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Refund" }
+              }
+            }
+          },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" }
+        }
+      }
+    },
+    "/payments/refunds/{refund_id}": {
+      "get": {
+        "operationId": "getRefund",
+        "summary": "Get a refund",
+        "description": "Retrieve details of a specific refund by its refund ID.",
+        "tags": ["Payments"],
+        "parameters": [
+          { "name": "refund_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Refund details",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refund" } } }
+          }
+        }
+      }
+    },
+    "/reporting/transactions": {
+      "get": {
+        "operationId": "listTransactions",
+        "summary": "List transactions",
+        "description": "Retrieve a list of transactions matching specified date and filter criteria. Returns up to 500 results per page.",
+        "tags": ["Reporting"],
+        "parameters": [
+          { "name": "start_date", "in": "query", "required": true, "schema": { "type": "string", "format": "date-time" }, "description": "ISO 8601 start date" },
+          { "name": "end_date", "in": "query", "required": true, "schema": { "type": "string", "format": "date-time" } },
+          { "name": "transaction_status", "in": "query", "schema": { "type": "string", "enum": ["D", "P", "S", "V"] } },
+          { "name": "transaction_amount", "in": "query", "schema": { "type": "string" } },
+          { "name": "transaction_currency", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "page_size", "in": "query", "schema": { "type": "integer", "default": 100, "maximum": 500 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transaction list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "transaction_details": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "transaction_info": {
+                            "type": "object",
+                            "properties": {
+                              "paypal_account_id": { "type": "string" },
+                              "transaction_id": { "type": "string" },
+                              "transaction_event_code": { "type": "string" },
+                              "transaction_initiation_date": { "type": "string", "format": "date-time" },
+                              "transaction_amount": { "$ref": "#/components/schemas/Money" },
+                              "transaction_status": { "type": "string" }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "total_items": { "type": "integer" },
+                    "total_pages": { "type": "integer" },
+                    "page": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reporting/balances": {
+      "get": {
+        "operationId": "getAccountBalance",
+        "summary": "Get account balance",
+        "description": "Retrieve the current available and total balance for the PayPal account across all currencies.",
+        "tags": ["Reporting"],
+        "parameters": [
+          { "name": "as_of_time", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "currency_code", "in": "query", "schema": { "type": "string", "pattern": "^[A-Z]{3}$" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "balances": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "currency": { "type": "string" },
+                          "primary": { "type": "boolean" },
+                          "total_balance": { "$ref": "#/components/schemas/Money" },
+                          "available_balance": { "$ref": "#/components/schemas/Money" },
+                          "withheld_balance": { "$ref": "#/components/schemas/Money" }
+                        }
+                      }
+                    },
+                    "as_of_time": { "type": "string", "format": "date-time" },
+                    "last_refresh_time": { "type": "string", "format": "date-time" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/invoicing/invoices": {
+      "post": {
+        "operationId": "createInvoice",
+        "summary": "Create a draft invoice",
+        "description": "Create a draft invoice. The invoice must be sent separately to be delivered to the recipient.",
+        "tags": ["Invoicing"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/InvoiceInput" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Draft invoice created",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Invoice" } } }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listInvoices",
+        "summary": "List invoices",
+        "description": "Retrieve a paginated list of invoices for the merchant account.",
+        "tags": ["Invoicing"],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "page_size", "in": "query", "schema": { "type": "integer", "default": 25, "maximum": 100 } },
+          { "name": "total_count_required", "in": "query", "schema": { "type": "boolean", "default": false } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invoice list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total_count": { "type": "integer" },
+                    "items": { "type": "array", "items": { "$ref": "#/components/schemas/Invoice" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/invoicing/invoices/{invoice_id}": {
+      "get": {
+        "operationId": "getInvoice",
+        "summary": "Get invoice details",
+        "description": "Retrieve details for a specific invoice, including its status, line items, and payment history.",
+        "tags": ["Invoicing"],
+        "parameters": [
+          { "name": "invoice_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invoice details",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Invoice" } } }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/invoicing/invoices/{invoice_id}/send": {
+      "post": {
+        "operationId": "sendInvoice",
+        "summary": "Send an invoice",
+        "description": "Send a draft invoice to the recipient email address. The invoice status changes from DRAFT to SENT.",
+        "tags": ["Invoicing"],
+        "parameters": [
+          { "name": "invoice_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "send_to_invoicer": { "type": "boolean", "default": false },
+                  "send_to_recipient": { "type": "boolean", "default": true },
+                  "subject": { "type": "string" },
+                  "note": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": { "description": "Invoice sent" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" }
+        }
+      }
+    },
+    "/customer/disputes": {
+      "get": {
+        "operationId": "listDisputes",
+        "summary": "List disputes",
+        "description": "Retrieve a list of disputes filed against the merchant, with filtering by status and date.",
+        "tags": ["Disputes"],
+        "parameters": [
+          { "name": "start_time", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "disputed_transaction_id", "in": "query", "schema": { "type": "string" } },
+          { "name": "dispute_state", "in": "query", "schema": { "type": "string", "enum": ["OPEN_INQUIRIES", "REQUIRED_ACTION", "REQUIRED_OTHER_PARTY_ACTION", "UNDER_PAYPAL_REVIEW", "RESOLVED", "CLOSED"] } },
+          { "name": "page_size", "in": "query", "schema": { "type": "integer", "default": 10, "maximum": 50 } },
+          { "name": "next_page_token", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dispute list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Dispute" }
+                    },
+                    "next_page_token": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customer/disputes/{dispute_id}/accept-claim": {
+      "post": {
+        "operationId": "acceptDisputeClaim",
+        "summary": "Accept a dispute claim",
+        "description": "Accept the dispute claim and agree to refund the buyer. This closes the dispute in the buyer's favor.",
+        "tags": ["Disputes"],
+        "parameters": [
+          { "name": "dispute_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": { "type": "string", "description": "Reason for accepting the claim" },
+                  "accept_claim_reason": {
+                    "type": "string",
+                    "enum": ["DID_NOT_SHIP_ITEM", "TOO_TIME_CONSUMING", "LOST_IN_MAIL", "NOT_ABLE_TO_WIN", "COMPANY_POLICY", "UNSATISFIED_WITH_CUSTOMER"]
+                  },
+                  "refund_amount": { "$ref": "#/components/schemas/Money" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Dispute claim accepted" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" }
+        }
+      }
+    },
+    "/customer/disputes/{dispute_id}/deny-offer": {
+      "post": {
+        "operationId": "denyDisputeOffer",
+        "summary": "Deny a dispute offer",
+        "description": "Deny a buyer's offer to resolve a dispute, escalating it to PayPal for review.",
+        "tags": ["Disputes"],
+        "parameters": [
+          { "name": "dispute_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": { "type": "string", "description": "Reason for denying the offer" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Dispute offer denied" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "OAuth2": {
+        "type": "oauth2",
+        "flows": {
+          "clientCredentials": {
+            "tokenUrl": "https://api.paypal.com/v1/oauth2/token",
+            "scopes": {
+              "openid": "Access your PayPal account",
+              "https://uri.paypal.com/services/invoicing": "Access invoicing APIs",
+              "https://uri.paypal.com/services/disputes/read-buyer": "Read dispute information",
+              "https://uri.paypal.com/services/disputes/update-seller": "Update dispute as seller"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Money": {
+        "type": "object",
+        "required": ["currency_code", "value"],
+        "properties": {
+          "currency_code": { "type": "string", "pattern": "^[A-Z]{3}$", "example": "USD" },
+          "value": { "type": "string", "example": "10.99", "description": "Decimal string to avoid floating-point precision issues" }
+        }
+      },
+      "Address": {
+        "type": "object",
+        "properties": {
+          "address_line_1": { "type": "string" },
+          "address_line_2": { "type": "string" },
+          "admin_area_2": { "type": "string", "description": "City" },
+          "admin_area_1": { "type": "string", "description": "State or province" },
+          "postal_code": { "type": "string" },
+          "country_code": { "type": "string", "pattern": "^[A-Z]{2}$" }
+        }
+      },
+      "Order": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "status": { "type": "string", "enum": ["CREATED", "SAVED", "APPROVED", "VOIDED", "COMPLETED", "PAYER_ACTION_REQUIRED"] },
+          "intent": { "type": "string", "enum": ["CAPTURE", "AUTHORIZE"] },
+          "purchase_units": { "type": "array", "items": { "type": "object" } },
+          "create_time": { "type": "string", "format": "date-time" },
+          "update_time": { "type": "string", "format": "date-time" },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": { "type": "string" },
+                "rel": { "type": "string" },
+                "method": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "Refund": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "status": { "type": "string", "enum": ["CANCELLED", "PENDING", "COMPLETED", "FAILED"] },
+          "amount": { "$ref": "#/components/schemas/Money" },
+          "note_to_payer": { "type": "string" },
+          "seller_payable_breakdown": {
+            "type": "object",
+            "properties": {
+              "gross_amount": { "$ref": "#/components/schemas/Money" },
+              "paypal_fee": { "$ref": "#/components/schemas/Money" },
+              "net_amount": { "$ref": "#/components/schemas/Money" }
+            }
+          },
+          "create_time": { "type": "string", "format": "date-time" },
+          "update_time": { "type": "string", "format": "date-time" }
+        }
+      },
+      "InvoiceInput": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": ["invoice_date", "currency_code"],
+            "properties": {
+              "invoice_number": { "type": "string" },
+              "invoice_date": { "type": "string", "format": "date" },
+              "currency_code": { "type": "string" },
+              "note": { "type": "string" },
+              "terms": { "type": "string" },
+              "memo": { "type": "string" },
+              "payment_term": {
+                "type": "object",
+                "properties": {
+                  "term_type": { "type": "string", "enum": ["DUE_ON_RECEIPT", "DUE_ON_DATE_SPECIFIED", "NET_10", "NET_15", "NET_30", "NET_45", "NET_60", "NET_90", "NO_DUE_DATE"] }
+                }
+              }
+            }
+          },
+          "invoicer": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "object", "properties": { "given_name": { "type": "string" }, "surname": { "type": "string" } } },
+              "email_address": { "type": "string", "format": "email" }
+            }
+          },
+          "primary_recipients": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "billing_info": {
+                  "type": "object",
+                  "properties": {
+                    "email_address": { "type": "string", "format": "email" },
+                    "name": { "type": "object" }
+                  }
+                }
+              }
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "quantity", "unit_amount"],
+              "properties": {
+                "name": { "type": "string" },
+                "description": { "type": "string" },
+                "quantity": { "type": "string" },
+                "unit_amount": { "$ref": "#/components/schemas/Money" },
+                "tax": {
+                  "type": "object",
+                  "properties": {
+                    "name": { "type": "string" },
+                    "percent": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Invoice": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "status": { "type": "string", "enum": ["DRAFT", "SENT", "SCHEDULED", "PAYMENT_PENDING", "PAID", "MARKED_AS_PAID", "CANCELLED", "REFUNDED", "PARTIALLY_PAID", "PARTIALLY_REFUNDED", "MARKED_AS_REFUNDED", "UNPAID", "PAYMENT_DUE"] },
+          "detail": { "$ref": "#/components/schemas/InvoiceInput/properties/detail" },
+          "amount": {
+            "type": "object",
+            "properties": {
+              "currency_code": { "type": "string" },
+              "value": { "type": "string" },
+              "breakdown": { "type": "object" }
+            }
+          },
+          "create_time": { "type": "string", "format": "date-time" },
+          "update_time": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Dispute": {
+        "type": "object",
+        "properties": {
+          "dispute_id": { "type": "string" },
+          "create_time": { "type": "string", "format": "date-time" },
+          "update_time": { "type": "string", "format": "date-time" },
+          "disputed_transactions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "buyer_transaction_id": { "type": "string" },
+                "seller_transaction_id": { "type": "string" },
+                "create_time": { "type": "string", "format": "date-time" },
+                "transaction_status": { "type": "string" },
+                "gross_amount": { "$ref": "#/components/schemas/Money" }
+              }
+            }
+          },
+          "reason": { "type": "string", "enum": ["MERCHANDISE_OR_SERVICE_NOT_RECEIVED", "MERCHANDISE_OR_SERVICE_NOT_AS_DESCRIBED", "UNAUTHORISED", "CREDIT_NOT_PROCESSED", "DUPLICATE_TRANSACTION", "INCORRECT_AMOUNT", "PAYMENT_BY_OTHER_MEANS", "CANCELED_RECURRING_BILLING", "PROBLEM_WITH_REMITTANCE", "OTHER"] },
+          "status": { "type": "string", "enum": ["OPEN", "WAITING_FOR_BUYER_RESPONSE", "WAITING_FOR_SELLER_RESPONSE", "UNDER_REVIEW", "RESOLVED", "OTHER"] },
+          "dispute_amount": { "$ref": "#/components/schemas/Money" },
+          "dispute_outcome": {
+            "type": "object",
+            "properties": {
+              "outcome_code": { "type": "string", "enum": ["RESOLVED_BUYER_FAVOUR", "RESOLVED_SELLER_FAVOUR", "RESOLVED_WITH_PAYOUT", "CANCELED_BY_BUYER", "ACCEPTED", "DENIED", "NONE"] },
+              "amount_refunded": { "$ref": "#/components/schemas/Money" }
+            }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "message": { "type": "string" },
+          "debug_id": { "type": "string" },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": { "type": "string" },
+                "issue": { "type": "string" },
+                "description": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Request validation failed",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "Unauthorized": {
+        "description": "Authentication required or token expired",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "NotFound": {
+        "description": "Resource not found",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "UnprocessableEntity": {
+        "description": "Business logic validation failed (e.g., order already captured)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    }
+  },
+  "tags": [
+    { "name": "Orders", "description": "Create and manage payment orders" },
+    { "name": "Payments", "description": "Capture, authorize, and refund payments" },
+    { "name": "Reporting", "description": "Transaction history and balance reporting" },
+    { "name": "Invoicing", "description": "Create and send invoices" },
+    { "name": "Disputes", "description": "Manage buyer disputes and claims" }
+  ]
+}

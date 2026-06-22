@@ -1,0 +1,938 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "SendGrid Email API",
+    "description": "SendGrid v3 API for sending email, managing contacts, templates, suppressions, and account settings.",
+    "version": "3.0.0",
+    "contact": { "name": "SendGrid Support", "url": "https://support.sendgrid.com" }
+  },
+  "servers": [{ "url": "https://api.sendgrid.com/v3", "description": "SendGrid API v3" }],
+  "security": [{ "BearerAuth": [] }],
+  "paths": {
+    "/mail/send": {
+      "post": {
+        "operationId": "sendEmail",
+        "summary": "Send an email",
+        "description": "Send an email to one or more recipients using the SendGrid mail send API. Supports dynamic templates, attachments, and scheduling.",
+        "tags": ["Mail"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["personalizations", "from", "subject", "content"],
+                "properties": {
+                  "personalizations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["to"],
+                      "properties": {
+                        "to": { "type": "array", "items": { "$ref": "#/components/schemas/EmailAddress" } },
+                        "cc": { "type": "array", "items": { "$ref": "#/components/schemas/EmailAddress" } },
+                        "bcc": { "type": "array", "items": { "$ref": "#/components/schemas/EmailAddress" } },
+                        "subject": { "type": "string" },
+                        "dynamic_template_data": { "type": "object", "additionalProperties": true }
+                      }
+                    }
+                  },
+                  "from": { "$ref": "#/components/schemas/EmailAddress" },
+                  "reply_to": { "$ref": "#/components/schemas/EmailAddress" },
+                  "subject": { "type": "string", "maxLength": 998 },
+                  "content": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["type", "value"],
+                      "properties": {
+                        "type": { "type": "string", "enum": ["text/plain", "text/html"] },
+                        "value": { "type": "string" }
+                      }
+                    }
+                  },
+                  "template_id": { "type": "string", "description": "ID of a dynamic transactional template" },
+                  "attachments": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["content", "filename"],
+                      "properties": {
+                        "content": { "type": "string", "description": "Base64-encoded file content" },
+                        "type": { "type": "string", "example": "application/pdf" },
+                        "filename": { "type": "string" },
+                        "disposition": { "type": "string", "enum": ["attachment", "inline"] }
+                      }
+                    }
+                  },
+                  "categories": { "type": "array", "items": { "type": "string" }, "maxItems": 10 },
+                  "send_at": { "type": "integer", "description": "Unix timestamp for scheduled send" },
+                  "tracking_settings": {
+                    "type": "object",
+                    "properties": {
+                      "click_tracking": { "type": "object", "properties": { "enable": { "type": "boolean" } } },
+                      "open_tracking": { "type": "object", "properties": { "enable": { "type": "boolean" } } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": { "description": "Email accepted for delivery" },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/messages/{message_id}": {
+      "get": {
+        "operationId": "getEmailActivity",
+        "summary": "Get email activity for a specific message",
+        "description": "Retrieve delivery and engagement data for a specific sent message by its message ID.",
+        "tags": ["Mail"],
+        "parameters": [
+          { "name": "message_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Message activity details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "msg_id": { "type": "string" },
+                    "from_email": { "type": "string" },
+                    "to_email": { "type": "string" },
+                    "subject": { "type": "string" },
+                    "status": { "type": "string", "enum": ["delivered", "bounced", "deferred", "processed", "dropped"] },
+                    "opens_count": { "type": "integer" },
+                    "clicks_count": { "type": "integer" },
+                    "last_event_time": { "type": "string", "format": "date-time" }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/marketing/contacts": {
+      "post": {
+        "operationId": "addOrUpdateContacts",
+        "summary": "Add or update contacts",
+        "description": "Upsert contacts into your SendGrid marketing contacts. Accepts up to 30,000 contacts per request.",
+        "tags": ["Contacts"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["contacts"],
+                "properties": {
+                  "list_ids": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+                  "contacts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["email"],
+                      "properties": {
+                        "email": { "type": "string", "format": "email" },
+                        "first_name": { "type": "string" },
+                        "last_name": { "type": "string" },
+                        "phone_number": { "type": "string" },
+                        "address_line_1": { "type": "string" },
+                        "city": { "type": "string" },
+                        "country": { "type": "string" },
+                        "custom_fields": { "type": "object", "additionalProperties": true }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Import job accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "job_id": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" }
+        }
+      },
+      "get": {
+        "operationId": "listContacts",
+        "summary": "List all contacts",
+        "description": "Retrieve a paginated list of all marketing contacts in your account.",
+        "tags": ["Contacts"],
+        "parameters": [
+          { "name": "page_size", "in": "query", "schema": { "type": "integer", "default": 50, "maximum": 1000 } },
+          { "name": "page_token", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of contacts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": { "type": "array", "items": { "$ref": "#/components/schemas/Contact" } },
+                    "_metadata": { "$ref": "#/components/schemas/PaginationMetadata" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteContacts",
+        "summary": "Delete contacts",
+        "description": "Delete one or more contacts by their IDs. This action is permanent and cannot be undone.",
+        "tags": ["Contacts"],
+        "parameters": [
+          { "name": "ids", "in": "query", "required": true, "schema": { "type": "string", "description": "Comma-separated list of contact IDs" } }
+        ],
+        "responses": {
+          "202": { "description": "Delete job accepted" },
+          "400": { "$ref": "#/components/responses/BadRequest" }
+        }
+      }
+    },
+    "/marketing/contacts/search": {
+      "post": {
+        "operationId": "searchContacts",
+        "summary": "Search contacts",
+        "description": "Search contacts using a SGQL (SendGrid Query Language) query string.",
+        "tags": ["Contacts"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["query"],
+                "properties": {
+                  "query": { "type": "string", "description": "SGQL query, e.g. \"email LIKE '%@example.com'\"", "example": "last_name = 'Smith'" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Search results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": { "type": "array", "items": { "$ref": "#/components/schemas/Contact" } },
+                    "contact_count": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/marketing/lists": {
+      "get": {
+        "operationId": "listContactLists",
+        "summary": "List all contact lists",
+        "description": "Retrieve all marketing contact lists in your SendGrid account.",
+        "tags": ["Lists"],
+        "parameters": [
+          { "name": "page_size", "in": "query", "schema": { "type": "integer", "default": 100 } },
+          { "name": "page_token", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of contact lists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": { "type": "array", "items": { "$ref": "#/components/schemas/ContactList" } },
+                    "_metadata": { "$ref": "#/components/schemas/PaginationMetadata" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createContactList",
+        "summary": "Create a contact list",
+        "description": "Create a new marketing contact list for segmenting and targeting contacts.",
+        "tags": ["Lists"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "maxLength": 100 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Created list",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ContactList" } } }
+          }
+        }
+      }
+    },
+    "/marketing/lists/{list_id}": {
+      "get": {
+        "operationId": "getContactList",
+        "summary": "Get a contact list",
+        "description": "Retrieve details for a specific marketing contact list by its ID.",
+        "tags": ["Lists"],
+        "parameters": [
+          { "name": "list_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "contact_sample", "in": "query", "schema": { "type": "boolean", "default": false } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contact list details",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ContactList" } } }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "delete": {
+        "operationId": "deleteContactList",
+        "summary": "Delete a contact list",
+        "description": "Permanently delete a contact list. Contacts in the list are not deleted.",
+        "tags": ["Lists"],
+        "parameters": [
+          { "name": "list_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "delete_contacts", "in": "query", "schema": { "type": "boolean", "default": false, "description": "Also delete contacts associated with this list" } }
+        ],
+        "responses": {
+          "200": { "description": "List deleted" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/templates": {
+      "get": {
+        "operationId": "listTemplates",
+        "summary": "List email templates",
+        "description": "Retrieve all dynamic transactional email templates in your account.",
+        "tags": ["Templates"],
+        "parameters": [
+          { "name": "generations", "in": "query", "schema": { "type": "string", "enum": ["legacy", "dynamic"], "default": "dynamic" } },
+          { "name": "page_size", "in": "query", "schema": { "type": "integer", "default": 100 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of templates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": { "type": "array", "items": { "$ref": "#/components/schemas/Template" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createTemplate",
+        "summary": "Create an email template",
+        "description": "Create a new dynamic transactional email template.",
+        "tags": ["Templates"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "generation"],
+                "properties": {
+                  "name": { "type": "string", "maxLength": 100 },
+                  "generation": { "type": "string", "enum": ["legacy", "dynamic"], "default": "dynamic" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Template created",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Template" } } }
+          }
+        }
+      }
+    },
+    "/templates/{template_id}": {
+      "get": {
+        "operationId": "getTemplate",
+        "summary": "Get an email template",
+        "description": "Retrieve a specific dynamic transactional email template and all its versions.",
+        "tags": ["Templates"],
+        "parameters": [
+          { "name": "template_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Template details",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Template" } } }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "delete": {
+        "operationId": "deleteTemplate",
+        "summary": "Delete an email template",
+        "description": "Permanently delete a dynamic transactional email template and all its versions.",
+        "tags": ["Templates"],
+        "parameters": [
+          { "name": "template_id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "204": { "description": "Template deleted" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/suppression/bounces": {
+      "get": {
+        "operationId": "listBounces",
+        "summary": "List email bounces",
+        "description": "Retrieve a list of email addresses that have bounced. Hard bounces indicate permanently invalid addresses.",
+        "tags": ["Suppressions"],
+        "parameters": [
+          { "name": "start_time", "in": "query", "schema": { "type": "integer", "description": "Unix timestamp" } },
+          { "name": "end_time", "in": "query", "schema": { "type": "integer" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 25 } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of bounced email addresses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "created": { "type": "integer" },
+                      "email": { "type": "string", "format": "email" },
+                      "reason": { "type": "string" },
+                      "status": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteBounces",
+        "summary": "Delete bounces",
+        "description": "Remove email addresses from the bounce suppression list, allowing future emails to be attempted.",
+        "tags": ["Suppressions"],
+        "parameters": [
+          { "name": "delete_all", "in": "query", "schema": { "type": "boolean" } }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "emails": { "type": "array", "items": { "type": "string", "format": "email" } }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "Bounces deleted" }
+        }
+      }
+    },
+    "/suppression/unsubscribes": {
+      "get": {
+        "operationId": "listUnsubscribes",
+        "summary": "List global unsubscribes",
+        "description": "Retrieve email addresses that have globally unsubscribed from all email communications.",
+        "tags": ["Suppressions"],
+        "parameters": [
+          { "name": "start_time", "in": "query", "schema": { "type": "integer" } },
+          { "name": "end_time", "in": "query", "schema": { "type": "integer" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 25 } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of globally unsubscribed addresses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "created": { "type": "integer" },
+                      "email": { "type": "string", "format": "email" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stats": {
+      "get": {
+        "operationId": "getEmailStats",
+        "summary": "Get email statistics",
+        "description": "Retrieve aggregated email delivery and engagement statistics for a date range.",
+        "tags": ["Stats"],
+        "parameters": [
+          { "name": "start_date", "in": "query", "required": true, "schema": { "type": "string", "format": "date" } },
+          { "name": "end_date", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "aggregated_by", "in": "query", "schema": { "type": "string", "enum": ["day", "week", "month"], "default": "day" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Email statistics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "date": { "type": "string", "format": "date" },
+                      "stats": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "metrics": {
+                              "type": "object",
+                              "properties": {
+                                "requests": { "type": "integer" },
+                                "delivered": { "type": "integer" },
+                                "bounces": { "type": "integer" },
+                                "opens": { "type": "integer" },
+                                "unique_opens": { "type": "integer" },
+                                "clicks": { "type": "integer" },
+                                "unique_clicks": { "type": "integer" },
+                                "spam_reports": { "type": "integer" },
+                                "unsubscribes": { "type": "integer" }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/user/webhooks/event/settings": {
+      "get": {
+        "operationId": "getEventWebhookSettings",
+        "summary": "Get event webhook settings",
+        "description": "Retrieve the current event webhook configuration, including the URL and enabled event types.",
+        "tags": ["Webhooks"],
+        "responses": {
+          "200": {
+            "description": "Event webhook settings",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WebhookSettings" } } }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateEventWebhookSettings",
+        "summary": "Update event webhook settings",
+        "description": "Update the event webhook URL and configure which event types trigger notifications.",
+        "tags": ["Webhooks"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/WebhookSettings" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated webhook settings",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WebhookSettings" } } }
+          }
+        }
+      }
+    },
+    "/api_keys": {
+      "get": {
+        "operationId": "listApiKeys",
+        "summary": "List API keys",
+        "description": "Retrieve all API keys associated with your SendGrid account.",
+        "tags": ["API Keys"],
+        "parameters": [
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 100 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of API keys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "api_key_id": { "type": "string" },
+                          "name": { "type": "string" },
+                          "scopes": { "type": "array", "items": { "type": "string" } }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createApiKey",
+        "summary": "Create an API key",
+        "description": "Generate a new API key with specified permission scopes. The full key is only returned once at creation.",
+        "tags": ["API Keys"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "scopes": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "example": ["mail.send", "marketing.contacts.read"]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "API key created. Store the returned api_key value securely — it will not be shown again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "api_key": { "type": "string", "description": "Full API key value — only returned on creation" },
+                    "api_key_id": { "type": "string" },
+                    "name": { "type": "string" },
+                    "scopes": { "type": "array", "items": { "type": "string" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/senders": {
+      "get": {
+        "operationId": "listVerifiedSenders",
+        "summary": "List verified sender identities",
+        "description": "Retrieve all sender identities that have been added to your account, including their verification status.",
+        "tags": ["Sender Verification"],
+        "responses": {
+          "200": {
+            "description": "List of sender identities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "integer" },
+                          "nickname": { "type": "string" },
+                          "from": { "$ref": "#/components/schemas/EmailAddress" },
+                          "reply_to": { "$ref": "#/components/schemas/EmailAddress" },
+                          "address": { "type": "string" },
+                          "city": { "type": "string" },
+                          "country": { "type": "string" },
+                          "verified": { "type": "boolean" },
+                          "locked": { "type": "boolean" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ips": {
+      "get": {
+        "operationId": "listIpAddresses",
+        "summary": "List IP addresses",
+        "description": "Retrieve all IP addresses associated with your SendGrid account and their warmup status.",
+        "tags": ["IP Management"],
+        "parameters": [
+          { "name": "ip", "in": "query", "schema": { "type": "string" } },
+          { "name": "exclude_whitelabels", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 10 } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of IP addresses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "ip": { "type": "string", "format": "ipv4" },
+                      "subusers": { "type": "array", "items": { "type": "string" } },
+                      "rdns": { "type": "string" },
+                      "pools": { "type": "array", "items": { "type": "string" } },
+                      "warmup": { "type": "boolean" },
+                      "start_date": { "type": "integer", "description": "Unix timestamp when warmup began" },
+                      "whitelabeled": { "type": "boolean" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ips/warmup": {
+      "post": {
+        "operationId": "startIpWarmup",
+        "summary": "Start IP warmup",
+        "description": "Begin the warmup process for an IP address. Warmup gradually increases send volume to establish sender reputation.",
+        "tags": ["IP Management"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["ip"],
+                "properties": {
+                  "ip": { "type": "string", "format": "ipv4" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "IP warmup started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "ip": { "type": "string" },
+                      "start_date": { "type": "integer" },
+                      "warmup": { "type": "boolean" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "SendGrid API key. Obtain from Settings > API Keys in the SendGrid dashboard."
+      }
+    },
+    "schemas": {
+      "EmailAddress": {
+        "type": "object",
+        "required": ["email"],
+        "properties": {
+          "email": { "type": "string", "format": "email" },
+          "name": { "type": "string" }
+        }
+      },
+      "Contact": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "email": { "type": "string", "format": "email" },
+          "first_name": { "type": "string" },
+          "last_name": { "type": "string" },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" },
+          "list_ids": { "type": "array", "items": { "type": "string", "format": "uuid" } }
+        }
+      },
+      "ContactList": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "contact_count": { "type": "integer" },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Template": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "generation": { "type": "string", "enum": ["legacy", "dynamic"] },
+          "updated_at": { "type": "string", "format": "date-time" },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "template_id": { "type": "string" },
+                "active": { "type": "integer", "enum": [0, 1] },
+                "name": { "type": "string" },
+                "subject": { "type": "string" },
+                "updated_at": { "type": "string", "format": "date-time" }
+              }
+            }
+          }
+        }
+      },
+      "WebhookSettings": {
+        "type": "object",
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "url": { "type": "string", "format": "uri" },
+          "bounce": { "type": "boolean" },
+          "click": { "type": "boolean" },
+          "deferred": { "type": "boolean" },
+          "delivered": { "type": "boolean" },
+          "dropped": { "type": "boolean" },
+          "group_resubscribe": { "type": "boolean" },
+          "group_unsubscribe": { "type": "boolean" },
+          "open": { "type": "boolean" },
+          "processed": { "type": "boolean" },
+          "spam_report": { "type": "boolean" },
+          "unsubscribe": { "type": "boolean" }
+        }
+      },
+      "PaginationMetadata": {
+        "type": "object",
+        "properties": {
+          "count": { "type": "integer" },
+          "self": { "type": "string" },
+          "next": { "type": "string" },
+          "prev": { "type": "string" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "message": { "type": "string" },
+                "field": { "type": "string" },
+                "help": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Bad request — validation error",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "Unauthorized": {
+        "description": "Unauthorized — invalid or missing API key",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "NotFound": {
+        "description": "Resource not found",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    }
+  },
+  "tags": [
+    { "name": "Mail", "description": "Send transactional and marketing emails" },
+    { "name": "Contacts", "description": "Manage marketing contacts" },
+    { "name": "Lists", "description": "Organize contacts into lists" },
+    { "name": "Templates", "description": "Create and manage dynamic email templates" },
+    { "name": "Suppressions", "description": "Manage email suppressions including bounces and unsubscribes" },
+    { "name": "Stats", "description": "Retrieve email delivery and engagement statistics" },
+    { "name": "Webhooks", "description": "Configure event webhook notifications" },
+    { "name": "API Keys", "description": "Manage API key access credentials" },
+    { "name": "Sender Verification", "description": "Verify sender identities for email delivery" },
+    { "name": "IP Management", "description": "Manage dedicated IP addresses and warmup" }
+  ]
+}

@@ -1,0 +1,1096 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Twitter / X API v2",
+    "description": "The Twitter/X API v2 allows developers to access Twitter data and functionality.",
+    "version": "2.0.0",
+    "contact": {
+      "name": "Twitter Developer Platform",
+      "url": "https://developer.twitter.com"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.twitter.com/2",
+      "description": "Twitter API v2"
+    }
+  ],
+  "security": [
+    { "BearerAuth": [] }
+  ],
+  "paths": {
+    "/tweets": {
+      "post": {
+        "operationId": "createTweet",
+        "summary": "Create a tweet",
+        "description": "Creates a new tweet on behalf of the authenticated user.",
+        "tags": ["Tweets"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["text"],
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 280,
+                    "description": "The text content of the tweet."
+                  },
+                  "reply": {
+                    "type": "object",
+                    "properties": {
+                      "in_reply_to_tweet_id": {
+                        "type": "string",
+                        "description": "Tweet ID to reply to."
+                      }
+                    }
+                  },
+                  "media": {
+                    "type": "object",
+                    "properties": {
+                      "media_ids": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "List of media IDs to attach."
+                      }
+                    }
+                  },
+                  "poll": {
+                    "type": "object",
+                    "properties": {
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "label": { "type": "string" }
+                          }
+                        }
+                      },
+                      "duration_minutes": { "type": "integer" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Tweet created successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "text": { "type": "string" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/tweets/{id}": {
+      "get": {
+        "operationId": "getTweet",
+        "summary": "Get a tweet by ID",
+        "description": "Returns a single tweet specified by the requested ID.",
+        "tags": ["Tweets"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Unique identifier of the tweet."
+          },
+          {
+            "name": "tweet.fields",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "example": "created_at,author_id,public_metrics,entities"
+            },
+            "description": "Comma-separated list of tweet fields to include."
+          },
+          {
+            "name": "expansions",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "example": "author_id,attachments.media_keys"
+            },
+            "description": "Comma-separated list of expansions."
+          },
+          {
+            "name": "user.fields",
+            "in": "query",
+            "schema": { "type": "string" },
+            "description": "Comma-separated list of user fields for expansions."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tweet retrieved successfully.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TweetResponse" }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "delete": {
+        "operationId": "deleteTweet",
+        "summary": "Delete a tweet",
+        "description": "Allows a user to delete a tweet they own.",
+        "tags": ["Tweets"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tweet deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "deleted": { "type": "boolean" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/tweets/search/recent": {
+      "get": {
+        "operationId": "searchRecentTweets",
+        "summary": "Search recent tweets",
+        "description": "Returns tweets from the last 7 days that match a search query.",
+        "tags": ["Tweets"],
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string", "example": "from:twitterdev -is:retweet" },
+            "description": "The search query (up to 512 chars for basic access)."
+          },
+          {
+            "name": "max_results",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 10, "maximum": 100, "default": 10 }
+          },
+          {
+            "name": "next_token",
+            "in": "query",
+            "schema": { "type": "string" },
+            "description": "Pagination token for the next page of results."
+          },
+          {
+            "name": "tweet.fields",
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "start_time",
+            "in": "query",
+            "schema": { "type": "string", "format": "date-time" }
+          },
+          {
+            "name": "end_time",
+            "in": "query",
+            "schema": { "type": "string", "format": "date-time" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching tweets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Tweet" }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "newest_id": { "type": "string" },
+                        "oldest_id": { "type": "string" },
+                        "result_count": { "type": "integer" },
+                        "next_token": { "type": "string" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "operationId": "getUserById",
+        "summary": "Get a user by ID",
+        "description": "Returns information about a user specified by their ID.",
+        "tags": ["Users"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "user.fields",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "example": "created_at,description,public_metrics,profile_image_url"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User found.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UserResponse" }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/users/by/username/{username}": {
+      "get": {
+        "operationId": "getUserByUsername",
+        "summary": "Get a user by username",
+        "description": "Returns information about a user specified by their username.",
+        "tags": ["Users"],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "example": "TwitterDev" }
+          },
+          {
+            "name": "user.fields",
+            "in": "query",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User found.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/UserResponse" }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/users/{id}/following": {
+      "get": {
+        "operationId": "getFollowing",
+        "summary": "Get users that a user is following",
+        "description": "Returns a list of users the specified user ID is following.",
+        "tags": ["Users"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "max_results",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 100 }
+          },
+          {
+            "name": "pagination_token",
+            "in": "query",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of followed users.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/User" }
+                    },
+                    "meta": { "$ref": "#/components/schemas/PaginationMeta" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "followUser",
+        "summary": "Follow a user",
+        "description": "Allows a user to follow another user specified by target_user_id.",
+        "tags": ["Users"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "The authenticated user's ID."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["target_user_id"],
+                "properties": {
+                  "target_user_id": {
+                    "type": "string",
+                    "description": "The ID of the user to follow."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Follow result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "following": { "type": "boolean" },
+                        "pending_follow": { "type": "boolean" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{id}/following/{target_user_id}": {
+      "delete": {
+        "operationId": "unfollowUser",
+        "summary": "Unfollow a user",
+        "description": "Allows a user to unfollow another user.",
+        "tags": ["Users"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "target_user_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unfollow successful.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "following": { "type": "boolean" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{id}/followers": {
+      "get": {
+        "operationId": "getFollowers",
+        "summary": "Get a user's followers",
+        "description": "Returns a list of users who are followers of the specified user ID.",
+        "tags": ["Users"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "max_results",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 100 }
+          },
+          {
+            "name": "pagination_token",
+            "in": "query",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Followers list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/User" }
+                    },
+                    "meta": { "$ref": "#/components/schemas/PaginationMeta" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{id}/likes": {
+      "post": {
+        "operationId": "likeTweet",
+        "summary": "Like a tweet",
+        "description": "Causes the user to like the tweet specified in the body.",
+        "tags": ["Likes"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "The authenticated user's ID."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["tweet_id"],
+                "properties": {
+                  "tweet_id": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Like result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "liked": { "type": "boolean" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getLikedTweets",
+        "summary": "Get tweets liked by a user",
+        "description": "Returns a list of tweets the specified user ID has liked.",
+        "tags": ["Likes"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "max_results",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 5, "maximum": 100, "default": 100 }
+          },
+          {
+            "name": "pagination_token",
+            "in": "query",
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "tweet.fields",
+            "in": "query",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Liked tweets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Tweet" }
+                    },
+                    "meta": { "$ref": "#/components/schemas/PaginationMeta" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{id}/likes/{tweet_id}": {
+      "delete": {
+        "operationId": "unlikeTweet",
+        "summary": "Unlike a tweet",
+        "description": "Causes the user to remove a like on a specified tweet.",
+        "tags": ["Likes"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "tweet_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unlike result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "liked": { "type": "boolean" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lists": {
+      "post": {
+        "operationId": "createList",
+        "summary": "Create a list",
+        "description": "Creates a new Twitter List on behalf of the authenticated user.",
+        "tags": ["Lists"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 25,
+                    "description": "The name of the list."
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "private": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "List created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "name": { "type": "string" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lists/{id}": {
+      "get": {
+        "operationId": "getList",
+        "summary": "Get a list by ID",
+        "description": "Returns the details of a specified list.",
+        "tags": ["Lists"],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "list.fields",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "example": "created_at,description,follower_count,member_count,private,owner_id"
+            }
+          },
+          {
+            "name": "expansions",
+            "in": "query",
+            "schema": { "type": "string", "example": "owner_id" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "name": { "type": "string" },
+                        "description": { "type": "string" },
+                        "private": { "type": "boolean" },
+                        "follower_count": { "type": "integer" },
+                        "member_count": { "type": "integer" },
+                        "owner_id": { "type": "string" },
+                        "created_at": { "type": "string", "format": "date-time" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "OAuth2",
+        "description": "OAuth 2.0 Bearer Token or App-only Bearer Token."
+      },
+      "OAuth2UserContext": {
+        "type": "oauth2",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "https://twitter.com/i/oauth2/authorize",
+            "tokenUrl": "https://api.twitter.com/2/oauth2/token",
+            "scopes": {
+              "tweet.read": "Read tweets",
+              "tweet.write": "Create and delete tweets",
+              "users.read": "Read user information",
+              "follows.read": "Read follows",
+              "follows.write": "Follow and unfollow users",
+              "like.read": "Read likes",
+              "like.write": "Like and unlike tweets",
+              "list.read": "Read lists",
+              "list.write": "Create and manage lists",
+              "offline.access": "Refresh tokens"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Tweet": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique identifier of the tweet."
+          },
+          "text": {
+            "type": "string",
+            "description": "The actual UTF-8 text of the tweet."
+          },
+          "author_id": {
+            "type": "string",
+            "description": "Unique identifier of the user who posted this tweet."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "conversation_id": {
+            "type": "string"
+          },
+          "in_reply_to_user_id": {
+            "type": "string"
+          },
+          "public_metrics": {
+            "type": "object",
+            "properties": {
+              "retweet_count": { "type": "integer" },
+              "reply_count": { "type": "integer" },
+              "like_count": { "type": "integer" },
+              "quote_count": { "type": "integer" },
+              "bookmark_count": { "type": "integer" },
+              "impression_count": { "type": "integer" }
+            }
+          },
+          "entities": {
+            "type": "object",
+            "properties": {
+              "urls": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "start": { "type": "integer" },
+                    "end": { "type": "integer" },
+                    "url": { "type": "string" },
+                    "expanded_url": { "type": "string" },
+                    "display_url": { "type": "string" }
+                  }
+                }
+              },
+              "hashtags": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "start": { "type": "integer" },
+                    "end": { "type": "integer" },
+                    "tag": { "type": "string" }
+                  }
+                }
+              },
+              "mentions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "start": { "type": "integer" },
+                    "end": { "type": "integer" },
+                    "username": { "type": "string" },
+                    "id": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
+          "lang": { "type": "string", "example": "en" },
+          "source": { "type": "string", "example": "Twitter Web App" }
+        }
+      },
+      "TweetResponse": {
+        "type": "object",
+        "properties": {
+          "data": { "$ref": "#/components/schemas/Tweet" },
+          "includes": {
+            "type": "object",
+            "properties": {
+              "users": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/User" }
+              },
+              "media": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/Media" }
+              }
+            }
+          }
+        }
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "username": { "type": "string" },
+          "created_at": { "type": "string", "format": "date-time" },
+          "description": { "type": "string" },
+          "location": { "type": "string" },
+          "profile_image_url": { "type": "string", "format": "uri" },
+          "protected": { "type": "boolean" },
+          "verified": { "type": "boolean" },
+          "url": { "type": "string", "format": "uri" },
+          "public_metrics": {
+            "type": "object",
+            "properties": {
+              "followers_count": { "type": "integer" },
+              "following_count": { "type": "integer" },
+              "tweet_count": { "type": "integer" },
+              "listed_count": { "type": "integer" }
+            }
+          },
+          "entities": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "object",
+                "properties": {
+                  "urls": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "url": { "type": "string" },
+                        "expanded_url": { "type": "string" },
+                        "display_url": { "type": "string" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "UserResponse": {
+        "type": "object",
+        "properties": {
+          "data": { "$ref": "#/components/schemas/User" }
+        }
+      },
+      "Media": {
+        "type": "object",
+        "properties": {
+          "media_key": { "type": "string" },
+          "type": {
+            "type": "string",
+            "enum": ["photo", "video", "animated_gif"]
+          },
+          "url": { "type": "string", "format": "uri" },
+          "width": { "type": "integer" },
+          "height": { "type": "integer" },
+          "alt_text": { "type": "string" },
+          "public_metrics": {
+            "type": "object",
+            "properties": {
+              "view_count": { "type": "integer" }
+            }
+          }
+        }
+      },
+      "PaginationMeta": {
+        "type": "object",
+        "properties": {
+          "result_count": { "type": "integer" },
+          "next_token": { "type": "string" },
+          "previous_token": { "type": "string" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "type": { "type": "string" },
+          "status": { "type": "integer" },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "The request was invalid.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "errors": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Error" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Authentication credentials were missing or incorrect.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "title": { "type": "string", "example": "Unauthorized" },
+                "type": { "type": "string" },
+                "status": { "type": "integer", "example": 401 },
+                "detail": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The request is not allowed for the authenticated user.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "title": { "type": "string" },
+                "type": { "type": "string" },
+                "status": { "type": "integer", "example": 403 },
+                "detail": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "The requested resource was not found.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "errors": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Error" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "TooManyRequests": {
+        "description": "Rate limit exceeded.",
+        "headers": {
+          "x-rate-limit-limit": { "schema": { "type": "integer" } },
+          "x-rate-limit-remaining": { "schema": { "type": "integer" } },
+          "x-rate-limit-reset": { "schema": { "type": "integer" } }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "title": { "type": "string", "example": "Too Many Requests" },
+                "detail": { "type": "string" },
+                "type": { "type": "string" },
+                "status": { "type": "integer", "example": 429 }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Tweets",
+      "description": "Endpoints for creating, reading, searching, and deleting tweets."
+    },
+    {
+      "name": "Users",
+      "description": "Endpoints for looking up users and managing follows."
+    },
+    {
+      "name": "Likes",
+      "description": "Endpoints for liking and unliking tweets."
+    },
+    {
+      "name": "Lists",
+      "description": "Endpoints for creating and retrieving Twitter Lists."
+    }
+  ]
+}

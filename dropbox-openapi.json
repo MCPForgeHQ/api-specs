@@ -1,0 +1,770 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Dropbox API",
+    "description": "Dropbox API v2 for file management, folder operations, sharing, and account information. Note: file content endpoints use api-content.dropboxapi.com while metadata endpoints use api.dropboxapi.com.",
+    "version": "2.0.0",
+    "contact": { "name": "Dropbox Developer Support", "url": "https://www.dropbox.com/developers/support" }
+  },
+  "servers": [{ "url": "https://api.dropboxapi.com/2", "description": "Dropbox API v2 (metadata endpoints)" }],
+  "security": [{ "OAuth2": [] }],
+  "paths": {
+    "/files/upload": {
+      "post": {
+        "operationId": "uploadFile",
+        "summary": "Upload a file",
+        "description": "Upload a file up to 150MB to Dropbox. For larger files, use the upload session endpoints. The Dropbox-API-Arg header contains JSON-encoded upload parameters.",
+        "tags": ["Files"],
+        "parameters": [
+          {
+            "name": "Dropbox-API-Arg",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "JSON-encoded upload arguments",
+              "example": "{\"path\": \"/Documents/report.pdf\", \"mode\": \"add\", \"autorename\": true}"
+            }
+          },
+          {
+            "name": "Content-Type",
+            "in": "header",
+            "schema": { "type": "string", "default": "application/octet-stream" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": { "type": "string", "format": "binary", "description": "Raw file content" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "File uploaded successfully",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FileMetadata" } } }
+          },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/files/download": {
+      "post": {
+        "operationId": "downloadFile",
+        "summary": "Download a file",
+        "description": "Download a file from the user's Dropbox. The file content is returned in the response body. The Dropbox-API-Arg header specifies the path.",
+        "tags": ["Files"],
+        "parameters": [
+          {
+            "name": "Dropbox-API-Arg",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "{\"path\": \"/Documents/report.pdf\"}"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "File content",
+            "headers": {
+              "Dropbox-API-Result": {
+                "schema": { "type": "string", "description": "JSON-encoded FileMetadata" }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": { "type": "string", "format": "binary" }
+              }
+            }
+          },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/files/list_folder": {
+      "post": {
+        "operationId": "listFolder",
+        "summary": "List folder contents",
+        "description": "List the contents of a folder, returning up to 2000 entries per call. Use list_folder/continue for additional pages.",
+        "tags": ["Files"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                  "path": { "type": "string", "description": "Path to the folder, or empty string for root", "example": "/Documents" },
+                  "recursive": { "type": "boolean", "default": false, "description": "Recursively list subfolders" },
+                  "include_deleted": { "type": "boolean", "default": false },
+                  "include_has_explicit_shared_members": { "type": "boolean", "default": false },
+                  "include_mounted_folders": { "type": "boolean", "default": true },
+                  "limit": { "type": "integer", "minimum": 1, "maximum": 2000, "default": 1000 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Folder contents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Metadata" }
+                    },
+                    "cursor": { "type": "string", "description": "Pass to list_folder/continue for next page" },
+                    "has_more": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/files/create_folder_v2": {
+      "post": {
+        "operationId": "createFolder",
+        "summary": "Create a folder",
+        "description": "Create a new folder in the user's Dropbox at the specified path.",
+        "tags": ["Files"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                  "path": { "type": "string", "example": "/Projects/new-folder" },
+                  "autorename": { "type": "boolean", "default": false, "description": "Rename if path already exists" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Folder created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "metadata": { "$ref": "#/components/schemas/FolderMetadata" }
+                  }
+                }
+              }
+            }
+          },
+          "409": { "$ref": "#/components/responses/Conflict" }
+        }
+      }
+    },
+    "/files/delete_v2": {
+      "post": {
+        "operationId": "deleteFileOrFolder",
+        "summary": "Delete a file or folder",
+        "description": "Delete a file or folder at the specified path. Deleted files can be recovered from the Dropbox web UI for up to 120 days (longer on Business plans).",
+        "tags": ["Files"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                  "path": { "type": "string", "example": "/old-file.txt" },
+                  "parent_rev": { "type": "string", "description": "Revision of the file to delete; prevents deleting a newer version" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Item deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "metadata": { "$ref": "#/components/schemas/Metadata" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/files/move_v2": {
+      "post": {
+        "operationId": "moveFileOrFolder",
+        "summary": "Move a file or folder",
+        "description": "Move a file or folder from one location to another in the user's Dropbox.",
+        "tags": ["Files"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["from_path", "to_path"],
+                "properties": {
+                  "from_path": { "type": "string", "example": "/old-location/file.txt" },
+                  "to_path": { "type": "string", "example": "/new-location/file.txt" },
+                  "allow_shared_folder": { "type": "boolean", "default": false },
+                  "autorename": { "type": "boolean", "default": false },
+                  "allow_ownership_transfer": { "type": "boolean", "default": false }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Item moved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "metadata": { "$ref": "#/components/schemas/Metadata" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/files/copy_v2": {
+      "post": {
+        "operationId": "copyFileOrFolder",
+        "summary": "Copy a file or folder",
+        "description": "Copy a file or folder to a new location in the user's Dropbox.",
+        "tags": ["Files"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["from_path", "to_path"],
+                "properties": {
+                  "from_path": { "type": "string" },
+                  "to_path": { "type": "string" },
+                  "allow_shared_folder": { "type": "boolean", "default": false },
+                  "autorename": { "type": "boolean", "default": false },
+                  "allow_ownership_transfer": { "type": "boolean", "default": false }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Item copied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "metadata": { "$ref": "#/components/schemas/Metadata" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/files/search_v2": {
+      "post": {
+        "operationId": "searchFiles",
+        "summary": "Search files and folders",
+        "description": "Search for files and folders in the user's Dropbox matching the query string.",
+        "tags": ["Files"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["query"],
+                "properties": {
+                  "query": { "type": "string", "description": "Search string", "example": "budget 2024" },
+                  "options": {
+                    "type": "object",
+                    "properties": {
+                      "path": { "type": "string", "description": "Restrict search to this path" },
+                      "max_results": { "type": "integer", "default": 100, "maximum": 1000 },
+                      "file_status": { "type": "string", "enum": ["active", "deleted"], "default": "active" },
+                      "filename_only": { "type": "boolean", "default": false },
+                      "file_categories": {
+                        "type": "array",
+                        "items": { "type": "string", "enum": ["image", "document", "pdf", "spreadsheet", "presentation", "audio", "video", "folder", "paper", "others"] }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Search results",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "matches": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "match_type": { "type": "object" },
+                          "metadata": {
+                            "type": "object",
+                            "properties": {
+                              "metadata": { "$ref": "#/components/schemas/Metadata" }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "has_more": { "type": "boolean" },
+                    "cursor": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/files/get_metadata": {
+      "post": {
+        "operationId": "getMetadata",
+        "summary": "Get file or folder metadata",
+        "description": "Retrieve metadata for a file or folder, including size, revision, last modified time, and sharing info.",
+        "tags": ["Files"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                  "path": { "type": "string", "example": "/Documents/report.pdf" },
+                  "include_media_info": { "type": "boolean", "default": false },
+                  "include_deleted": { "type": "boolean", "default": false },
+                  "include_has_explicit_shared_members": { "type": "boolean", "default": false }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "File or folder metadata",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Metadata" } } }
+          }
+        }
+      }
+    },
+    "/sharing/share_folder": {
+      "post": {
+        "operationId": "shareFolder",
+        "summary": "Share a folder",
+        "description": "Share a folder with specified members. If the folder is not already a shared folder, it will be converted into one.",
+        "tags": ["Sharing"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                  "path": { "type": "string", "example": "/Projects/shared-folder" },
+                  "acl_update_policy": { "type": "string", "enum": ["editors", "owner"], "default": "editors" },
+                  "force_async": { "type": "boolean", "default": false },
+                  "member_policy": { "type": "string", "enum": ["team", "anyone"], "default": "anyone" },
+                  "shared_link_policy": { "type": "string", "enum": ["anyone", "members", "team"] },
+                  "access_inheritance": { "type": "string", "enum": ["inherit", "no_inherit"], "default": "inherit" },
+                  "members": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "member": {
+                          "type": "object",
+                          "properties": {
+                            "email": { "type": "string", "format": "email" }
+                          }
+                        },
+                        "access_level": { "type": "string", "enum": ["viewer", "editor", "owner", "viewer_no_comment"] }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Folder shared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shared_folder_id": { "type": "string" },
+                    "name": { "type": "string" },
+                    "path_lower": { "type": "string" },
+                    "access_type": { "type": "object" },
+                    "is_team_folder": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sharing/create_shared_link_with_settings": {
+      "post": {
+        "operationId": "createSharedLink",
+        "summary": "Create a shared link",
+        "description": "Create a shared link for a file or folder with configurable access settings, expiry, and password protection.",
+        "tags": ["Sharing"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["path"],
+                "properties": {
+                  "path": { "type": "string", "example": "/Reports/Q4-2024.pdf" },
+                  "settings": {
+                    "type": "object",
+                    "properties": {
+                      "requested_visibility": { "type": "string", "enum": ["public", "team_only", "password"] },
+                      "link_password": { "type": "string" },
+                      "expires": { "type": "string", "format": "date-time" },
+                      "audience": { "type": "string", "enum": ["public", "team", "no_one"] },
+                      "access": { "type": "string", "enum": ["viewer", "editor", "max"] },
+                      "allow_download": { "type": "boolean", "default": true }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Shared link created",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SharedLink" } } }
+          }
+        }
+      }
+    },
+    "/sharing/list_shared_links": {
+      "post": {
+        "operationId": "listSharedLinks",
+        "summary": "List shared links",
+        "description": "List all shared links for files and folders in the user's Dropbox, or for a specific path.",
+        "tags": ["Sharing"],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "path": { "type": "string", "description": "Filter links for this path" },
+                  "cursor": { "type": "string" },
+                  "direct_only": { "type": "boolean", "default": false, "description": "Only return links directly pointing to this path" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "List of shared links",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "links": { "type": "array", "items": { "$ref": "#/components/schemas/SharedLink" } },
+                    "has_more": { "type": "boolean" },
+                    "cursor": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/get_current_account": {
+      "post": {
+        "operationId": "getCurrentAccount",
+        "summary": "Get current account",
+        "description": "Retrieve information about the authenticated user's Dropbox account.",
+        "tags": ["Account"],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "nullable": true }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Account information",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Account" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/get_space_usage": {
+      "post": {
+        "operationId": "getSpaceUsage",
+        "summary": "Get space usage",
+        "description": "Retrieve storage quota and current usage for the authenticated Dropbox account.",
+        "tags": ["Account"],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "nullable": true }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Space usage details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "used": { "type": "integer", "format": "int64", "description": "Bytes used" },
+                    "allocation": {
+                      "type": "object",
+                      "description": "Storage allocation for the account",
+                      "properties": {
+                        "allocated": { "type": "integer", "format": "int64", "description": "Total allocated bytes" },
+                        "user_within_team_space_allocated": { "type": "integer", "format": "int64" },
+                        "user_within_team_space_limit_type": { "type": "object" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/files/save_url": {
+      "post": {
+        "operationId": "saveUrl",
+        "summary": "Save a URL to Dropbox",
+        "description": "Download content from a public URL and save it directly to the user's Dropbox.",
+        "tags": ["Files"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["path", "url"],
+                "properties": {
+                  "path": { "type": "string", "description": "Destination path in Dropbox", "example": "/Downloads/image.jpg" },
+                  "url": { "type": "string", "format": "uri", "description": "Public URL to download and save" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Save job started or completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    { "type": "object", "properties": { ".tag": { "type": "string", "enum": ["complete"] }, "metadata": { "$ref": "#/components/schemas/FileMetadata" } } },
+                    { "type": "object", "properties": { ".tag": { "type": "string", "enum": ["async_job_id"] }, "async_job_id": { "type": "string" } } }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "OAuth2": {
+        "type": "oauth2",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "https://www.dropbox.com/oauth2/authorize",
+            "tokenUrl": "https://api.dropboxapi.com/oauth2/token",
+            "scopes": {
+              "files.content.read": "Read files and folder metadata",
+              "files.content.write": "Upload and modify files",
+              "sharing.read": "Read sharing info",
+              "sharing.write": "Create and modify shared links",
+              "account_info.read": "Read account information"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "FileMetadata": {
+        "type": "object",
+        "properties": {
+          ".tag": { "type": "string", "enum": ["file"] },
+          "name": { "type": "string" },
+          "id": { "type": "string", "example": "id:a4ayc_80_OEAAAAAAAAAXw" },
+          "client_modified": { "type": "string", "format": "date-time" },
+          "server_modified": { "type": "string", "format": "date-time" },
+          "rev": { "type": "string" },
+          "size": { "type": "integer", "format": "int64", "description": "File size in bytes" },
+          "path_lower": { "type": "string" },
+          "path_display": { "type": "string" },
+          "is_downloadable": { "type": "boolean" },
+          "content_hash": { "type": "string" }
+        }
+      },
+      "FolderMetadata": {
+        "type": "object",
+        "properties": {
+          ".tag": { "type": "string", "enum": ["folder"] },
+          "name": { "type": "string" },
+          "id": { "type": "string" },
+          "path_lower": { "type": "string" },
+          "path_display": { "type": "string" },
+          "sharing_info": {
+            "type": "object",
+            "properties": {
+              "read_only": { "type": "boolean" },
+              "shared_folder_id": { "type": "string" },
+              "traverse_only": { "type": "boolean" },
+              "no_access": { "type": "boolean" }
+            }
+          }
+        }
+      },
+      "Metadata": {
+        "oneOf": [
+          { "$ref": "#/components/schemas/FileMetadata" },
+          { "$ref": "#/components/schemas/FolderMetadata" }
+        ]
+      },
+      "SharedLink": {
+        "type": "object",
+        "properties": {
+          ".tag": { "type": "string", "enum": ["file", "folder"] },
+          "url": { "type": "string", "format": "uri" },
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "path_lower": { "type": "string" },
+          "client_modified": { "type": "string", "format": "date-time" },
+          "server_modified": { "type": "string", "format": "date-time" },
+          "rev": { "type": "string" },
+          "size": { "type": "integer", "format": "int64" },
+          "link_permissions": {
+            "type": "object",
+            "properties": {
+              "can_revoke": { "type": "boolean" },
+              "visibility": { "type": "object" },
+              "can_set_expiry": { "type": "boolean" },
+              "can_remove_expiry": { "type": "boolean" },
+              "allow_download": { "type": "boolean" }
+            }
+          },
+          "expires": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Account": {
+        "type": "object",
+        "properties": {
+          "account_id": { "type": "string" },
+          "name": {
+            "type": "object",
+            "properties": {
+              "given_name": { "type": "string" },
+              "surname": { "type": "string" },
+              "familiar_name": { "type": "string" },
+              "display_name": { "type": "string" },
+              "abbreviated_name": { "type": "string" }
+            }
+          },
+          "email": { "type": "string", "format": "email" },
+          "email_verified": { "type": "boolean" },
+          "profile_photo_url": { "type": "string", "format": "uri" },
+          "disabled": { "type": "boolean" },
+          "country": { "type": "string" },
+          "locale": { "type": "string" },
+          "referral_link": { "type": "string", "format": "uri" },
+          "is_paired": { "type": "boolean" },
+          "account_type": {
+            "type": "object",
+            "properties": { ".tag": { "type": "string", "enum": ["basic", "pro", "business", "business_plus", "enterprise"] } }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error_summary": { "type": "string" },
+          "error": { "type": "object", "properties": { ".tag": { "type": "string" } } }
+        }
+      }
+    },
+    "responses": {
+      "Conflict": {
+        "description": "Conflict with existing file or folder",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "Unauthorized": {
+        "description": "Invalid or expired OAuth2 token",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    }
+  },
+  "tags": [
+    { "name": "Files", "description": "Upload, download, manage, and search files and folders" },
+    { "name": "Sharing", "description": "Share folders and create shared links" },
+    { "name": "Account", "description": "Account information and storage quota" }
+  ]
+}
